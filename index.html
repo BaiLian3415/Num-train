@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>算式复杂化器 · 简单算式 → 等价复杂算式</title>
+<meta name="description" content="把简单算式改写成求值结果完全相同的复杂算式，纯前端实现，结果经过数值验证。" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧮</text></svg>" />
+<style>
+  :root{
+    --bg:#0b1020; --card:rgba(255,255,255,.055); --card-border:rgba(255,255,255,.1);
+    --text:#e8ecf8; --muted:#9aa3bd; --accent:#7c9bff; --accent2:#9d7cff;
+    --ok:#3ddc97; --warn:#ffb454; --err:#ff6b81;
+    --mono:'Consolas','JetBrains Mono','Cascadia Code','Courier New',monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{min-height:100vh;background:var(--bg);color:var(--text);
+    font-family:-apple-system,'Segoe UI','Microsoft YaHei',sans-serif;}
+  .bg{position:fixed;inset:0;z-index:-1;background:
+    radial-gradient(620px 420px at 15% 8%, rgba(124,155,255,.18), transparent 60%),
+    radial-gradient(700px 500px at 85% 18%, rgba(157,124,255,.15), transparent 60%),
+    radial-gradient(820px 620px at 50% 105%, rgba(61,220,151,.08), transparent 60%);}
+  .app{max-width:880px;margin:0 auto;padding:44px 20px 60px}
+  header{text-align:center;margin-bottom:26px}
+  header h1{font-size:34px;margin:0 0 8px;letter-spacing:1px;
+    background:linear-gradient(90deg,#8fb0ff,#c39bff,#7ce8c0);
+    -webkit-background-clip:text;background-clip:text;color:transparent;}
+  header .sub{margin:0;color:var(--muted);font-size:14.5px}
+  .card{background:var(--card);border:1px solid var(--card-border);border-radius:16px;padding:20px}
+  .input-card label.lab{font-size:13px;color:var(--muted);display:block;margin-bottom:8px}
+  .input-row{display:flex;gap:10px;flex-wrap:wrap}
+  #expr{flex:1;min-width:220px;background:rgba(0,0,0,.3);border:1px solid var(--card-border);
+    border-radius:10px;color:var(--text);padding:12px 14px;font-family:var(--mono);font-size:15px;outline:none}
+  #expr:focus{border-color:var(--accent)}
+  button{cursor:pointer;font-family:inherit}
+  #go,#regen{border:none;border-radius:10px;padding:12px 22px;font-size:15px;font-weight:600;color:#0b1020;
+    background:linear-gradient(90deg,#8fb0ff,#c39bff);transition:filter .15s}
+  #go:hover,#regen:hover{filter:brightness(1.12)}
+  #regen{background:linear-gradient(90deg,#7ce8c0,#8fb0ff);margin-bottom:4px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;color:var(--muted);font-size:13px}
+  .chip{background:rgba(255,255,255,.07);border:1px solid var(--card-border);color:var(--text);
+    border-radius:999px;padding:4px 12px;font-family:var(--mono);font-size:12.5px}
+  .chip:hover{background:rgba(255,255,255,.14)}
+  .opts{display:flex;gap:26px;margin-top:18px;flex-wrap:wrap;align-items:flex-end}
+  .opt{min-width:220px;flex:1}
+  .opt label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+  .opt label b{color:var(--text)}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .scale{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:2px}
+  select{background:#141a2e;color:var(--text);border:1px solid var(--card-border);border-radius:8px;
+    padding:8px 12px;font-size:14px}
+  .error{color:var(--err);margin-top:12px;font-size:14px}
+  .hidden{display:none!important}
+  #results{margin-top:8px}
+  .result{margin-top:14px;animation:pop .35s ease}
+  @keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .result-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+  .badge{font-size:12px;color:#bcc7e8;padding:3px 12px;border:1px solid var(--card-border);border-radius:999px}
+  .ok{color:var(--ok);font-size:12.5px}
+  .warn{color:var(--warn);font-size:12.5px}
+  .copy{margin-left:auto;background:rgba(255,255,255,.08);border:1px solid var(--card-border);color:var(--text);
+    border-radius:8px;padding:5px 14px;font-size:12.5px}
+  .copy:hover{background:rgba(255,255,255,.16)}
+  .expr{font-family:var(--mono);font-size:15px;line-height:1.9;word-break:break-word;
+    background:rgba(0,0,0,.28);border-radius:10px;padding:12px 14px}
+  .meta{color:var(--muted);font-size:12.5px;display:flex;gap:18px;flex-wrap:wrap;margin-top:9px}
+  .meta b{color:var(--text);font-family:var(--mono)}
+  details.how{margin-top:24px;color:var(--muted);font-size:14px}
+  details.how summary{cursor:pointer;color:var(--text);font-size:14.5px}
+  details.how ul{line-height:1.9;padding-left:20px}
+  details.how code{font-family:var(--mono);background:rgba(255,255,255,.08);border-radius:5px;padding:1px 6px;font-size:12.5px}
+  footer{margin-top:30px;color:var(--muted);font-size:12.5px;text-align:center;line-height:1.8}
+  @media (max-width:560px){ header h1{font-size:26px} .app{padding:28px 14px 44px} }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<main class="app">
+  <header>
+    <h1>🧮 算式复杂化器</h1>
+    <p class="sub">输入一个简单算式，生成一批求值结果完全相同的「复杂算式」</p>
+  </header>
+
+  <section class="card input-card">
+    <label class="lab" for="expr">简单算式</label>
+    <div class="input-row">
+      <input id="expr" spellcheck="false" autocomplete="off"
+             placeholder="例如：1 + 2   或   (3 + 5) * 12 / 7   或   2^10" />
+      <button id="go">转换 ⚡</button>
+      <button id="regen" class="hidden">🎲 换一批</button>
+    </div>
+    <div class="chips">
+      示例：
+      <button class="chip">1 + 2</button>
+      <button class="chip">3 * 4 + 5</button>
+      <button class="chip">(7 - 2) * 8</button>
+      <button class="chip">100 / 4</button>
+      <button class="chip">2^10</button>
+      <button class="chip">0.1 + 0.2</button>
+    </div>
+    <div class="opts">
+      <div class="opt">
+        <label>复杂度：<b id="lvlName">明显复杂</b>（<span id="lvlNum">3</span> / 5）</label>
+        <input type="range" id="level" min="1" max="5" step="1" value="3" />
+        <div class="scale"><span>稍作伪装</span><span>极度烧脑</span></div>
+      </div>
+      <div class="opt" style="max-width:140px;flex:0 0 auto">
+        <label>生成数量</label>
+        <select id="count">
+          <option value="1">1 个</option>
+          <option value="3" selected>3 个</option>
+          <option value="5">5 个</option>
+        </select>
+      </div>
+    </div>
+    <div id="error" class="error hidden"></div>
+  </section>
+
+  <section id="results"></section>
+
+  <details class="card how">
+    <summary>它是怎么把算式变复杂的？</summary>
+    <ul>
+      <li><b>数字伪装</b>：<code>n → (n + k) − k</code>、<code>n → (n × k) ÷ k</code>，或把整数拆成几个数相加</li>
+      <li><b>符号变形</b>：<code>a + b → a − (0 − b)</code>，<code>a − b → a + (−1 × b)</code></li>
+      <li><b>恒等乘除</b>：整体乘 <code>(k ÷ k)</code>、加 <code>(k − k)</code>、加 <code>k × 0</code></li>
+      <li><b>乘法分配</b>：<code>(a + b) × c → a×c + b×c</code>，乘方展开 <code>x² → x×x</code></li>
+      <li><b>比例不变</b>：<code>a ÷ b → (a×k) ÷ (b×k)</code>（k ≠ 0）</li>
+    </ul>
+    <p>所有改写都基于恒等式；每生成一个结果都会重新求值，与原式比较（相对误差 &lt; 1e-9）后才展示。</p>
+  </details>
+
+  <footer>
+    支持 <b>+ − * / ^（乘方）</b>、小数与括号，也接受 × ÷ ** 写法 · 纯前端 · 无依赖<br />
+    「复制」得到的是用 <code>* / ^</code> 表示的原始版本，可直接粘贴到计算器或其他程序中使用
+  </footer>
+</main>
+
+<script>
+'use strict';
+
+/* ================= 基础工具 ================= */
+function mulberry32(seed){
+  let a = seed >>> 0;
+  return function(){
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const Node = {
+  num: v => ({ t:'num', v }),
+  bin: (op, l, r) => ({ t:'bin', op, l, r }),
+  neg: e => ({ t:'neg', e })
+};
+
+/* ================= 词法 & 语法 ================= */
+function normalize(src){
+  return String(src)
+    .replace(/×/g, '*').replace(/÷/g, '/')
+    .replace(/−/g, '-').replace(/\*\*/g, '^');
+}
+
+function tokenize(src){
+  const s = normalize(src);
+  const tokens = [];
+  let i = 0;
+  while(i < s.length){
+    const c = s[i];
+    if(/\s/.test(c)){ i++; continue; }
+    if(/[0-9.]/.test(c)){
+      let j = i;
+      while(j < s.length && /[0-9.]/.test(s[j])) j++;
+      const raw = s.slice(i, j);
+      if((raw.match(/\./g) || []).length > 1) throw new Error('数字格式有误：「' + raw + '」');
+      if(raw === '.') throw new Error('出现了孤立的「.」');
+      tokens.push({ t:'num', raw, v: parseFloat(raw) });
+      i = j; continue;
+    }
+    if('+-*/^()'.indexOf(c) >= 0){ tokens.push({ t:c }); i++; continue; }
+    throw new Error('无法识别的字符：「' + c + '」（第 ' + (i + 1) + ' 个字符）');
+  }
+  return tokens;
+}
+
+function parse(src){
+  const toks = tokenize(src);
+  let pos = 0;
+  const peek = () => toks[pos];
+  const eat = t => { if(toks[pos] && toks[pos].t === t){ pos++; return true; } return false; };
+
+  function expr(){
+    let n = term();
+    while(peek() && (peek().t === '+' || peek().t === '-')){
+      const op = toks[pos++].t;
+      n = Node.bin(op, n, term());
+    }
+    return n;
+  }
+  function term(){
+    let n = unary();
+    while(peek() && (peek().t === '*' || peek().t === '/')){
+      const op = toks[pos++].t;
+      n = Node.bin(op, n, unary());
+    }
+    return n;
+  }
+  function unary(){
+    if(eat('-')) return Node.neg(unary());
+    if(eat('+')) return unary();
+    return power();
+  }
+  function power(){
+    const base = primary();
+    if(eat('^')) return Node.bin('^', base, unary());  // 右结合，如 2^3^2
+    return base;
+  }
+  function primary(){
+    const tk = peek();
+    if(!tk) throw new Error('表达式不完整');
+    if(tk.t === 'num'){ pos++; return Node.num(tk.v); }
+    if(tk.t === '('){
+      pos++;
+      const n = expr();
+      if(!eat(')')) throw new Error('缺少右括号「)」');
+      return n;
+    }
+    throw new Error('意外的符号「' + tk.t + '」');
+  }
+
+  const root = expr();
+  if(pos < toks.length) throw new Error('末尾有多余内容：「' + toks[pos].t + '」');
+  return root;
+}
+
+/* ================= 求值 ================= */
+function evalNode(n){
+  switch(n.t){
+    case 'num': return n.v;
+    case 'neg': return -evalNode(n.e);
+    case 'bin': {
+      const a = evalNode(n.l), b = evalNode(n.r);
+      switch(n.op){
+        case '+': return a + b;
+        case '-': return a - b;
+        case '*': return a * b;
+        case '/': return a / b;
+        case '^': return Math.pow(a, b);
+      }
+    }
+  }
+  throw new Error('未知节点');
+}
+
+/* ================= 序列化（带优先级括号） ================= */
+const PREC = { '+':1, '-':1, '*':2, '/':2, '^':3 };
+const SYM  = { '*':'×', '/':'÷' };
+
+function fmtNum(v){
+  if(Number.isInteger(v) && Math.abs(v) < 1e15) return String(v);
+  if(Number.isFinite(v)) return String(parseFloat(v.toPrecision(12)));
+  return String(v);
+}
+
+function toStr(n, req){
+  req = req || 0;
+  if(n.t === 'num'){
+    const s = fmtNum(n.v);
+    return (n.v < 0 && req > 0) ? '(' + s + ')' : s;
+  }
+  if(n.t === 'neg'){
+    const s = '-' + toStr(n.e, 3);
+    return req > 2 ? '(' + s + ')' : s;
+  }
+  const p = PREC[n.op];
+  let lReq, rReq;
+  switch(n.op){
+    case '+': case '*': lReq = p; rReq = p;     break;
+    case '-': case '/': lReq = p; rReq = p + 1; break;
+    case '^':           lReq = p + 1; rReq = p; break; // 右结合
+  }
+  const s = toStr(n.l, lReq) + ' ' + (SYM[n.op] || n.op) + ' ' + toStr(n.r, rReq);
+  return p < req ? '(' + s + ')' : s;
+}
+
+/* ================= 复杂化改写 ================= */
+function nz(a, b, ctx){ return a + Math.floor(ctx.rng() * (b - a + 1)); } // [a,b] 内的整数，a ≥ 1
+
+function fracOne(ctx){ // k / k = 1
+  const k = nz(2, 99, ctx);
+  return Node.bin('/', Node.num(k), Node.num(k));
+}
+function zeroDelta(ctx){ // k - k = 0 或 k × 0 = 0
+  const k = nz(2, 99, ctx);
+  return ctx.rng() < 0.5
+    ? Node.bin('-', Node.num(k), Node.num(k))
+    : Node.bin('*', Node.num(k), Node.num(0));
+}
+
+function splitSum(v, ctx){ // 把非零整数拆成 2~3 个同号整数相加
+  const sign = v < 0 ? -1 : 1;
+  const m = Math.abs(v);
+  let parts;
+  if(ctx.rng() < 0.5 || m < 3){
+    const a = 1 + Math.floor(ctx.rng() * (m - 1));
+    parts = [a, m - a];
+  } else {
+    const a = 1 + Math.floor(ctx.rng() * (m - 2));
+    const b = 1 + Math.floor(ctx.rng() * (m - a - 1));
+    parts = [a, b, m - a - b];
+  }
+  let node = Node.num(sign * parts[0]);
+  for(let i = 1; i < parts.length; i++) node = Node.bin('+', node, Node.num(sign * parts[i]));
+  return node;
+}
+
+function numRule(v, ctx){
+  const r = ctx.rng();
+  if(Number.isInteger(v) && Math.abs(v) >= 2 && r < 0.35){
+    return splitSum(v, ctx);
+  }
+  if(r < 0.7){ // (v + k) - k
+    const k = nz(1, 99, ctx);
+    return Node.bin('-', Node.bin('+', Node.num(v), Node.num(k)), Node.num(k));
+  }
+  // (v × k) ÷ k
+  const k = nz(2, 12, ctx);
+  return Node.bin('/', Node.bin('*', Node.num(v), Node.num(k)), Node.num(k));
+}
+
+function binRule(n, ctx){
+  const l = n.l, r = n.r, op = n.op;
+  const roll = ctx.rng();
+
+  if(op === '+'){
+    if(roll < 0.4)  return Node.bin('-', l, Node.bin('-', Node.num(0), r));
+    if(roll < 0.8)  return Node.bin('+', Node.bin('+', l, r), zeroDelta(ctx));
+    return n;
+  }
+  if(op === '-'){
+    if(roll < 0.35) return Node.bin('+', l, Node.bin('*', Node.num(-1), r));
+    if(roll < 0.7)  return Node.bin('-', Node.bin('-', l, r), zeroDelta(ctx));
+    return n;
+  }
+  if(op === '*'){
+    const isSum = x => x.t === 'bin' && (x.op === '+' || x.op === '-');
+    if(roll < 0.3 && isSum(l)) return Node.bin(l.op, Node.bin('*', r, l.l), Node.bin('*', r, l.r));
+    if(roll < 0.5 && isSum(r)) return Node.bin(r.op, Node.bin('*', l, r.l), Node.bin('*', l, r.r));
+    if(roll < 0.8) return Node.bin('*', Node.bin('*', l, r), fracOne(ctx));
+    return n;
+  }
+  if(op === '/'){
+    if(roll < 0.4){
+      const k = nz(2, 9, ctx);
+      return Node.bin('/', Node.bin('*', l, Node.num(k)), Node.bin('*', r, Node.num(k)));
+    }
+    if(roll < 0.7) return Node.bin('/', Node.bin('/', l, r), fracOne(ctx));
+    return n;
+  }
+  if(op === '^'){
+    if(r.t === 'num' && Number.isInteger(r.v) && r.v >= 2 && r.v <= 3 && roll < 0.6){
+      let m = l;
+      for(let i = 1; i < r.v; i++) m = Node.bin('*', m, l); // x²→x·x，x³→x·x·x
+      return m;
+    }
+    return n;
+  }
+  return n;
+}
+
+function transformAll(n, ctx){
+  const p = 0.4 + 0.11 * ctx.level;
+  const maybe = () => ctx.budget > 0 && ctx.rng() < p;
+
+  if(n.t === 'num'){
+    if(maybe()){ ctx.budget--; return numRule(n.v, ctx); }
+    return n;
+  }
+  if(n.t === 'neg'){
+    const inner = transformAll(n.e, ctx);
+    if(maybe()){ ctx.budget--; return Node.bin('-', Node.num(0), inner); }
+    return Node.neg(inner);
+  }
+  const l = transformAll(n.l, ctx);
+  const r = transformAll(n.r, ctx);
+  const node = Node.bin(n.op, l, r);
+  if(maybe()){ ctx.budget--; return binRule(node, ctx); }
+  return node;
+}
+
+function wrapOnce(node, ctx){ // 对整体再做一层伪装
+  const r = ctx.rng();
+  if(r < 0.3){ // E + k×0
+    const k = nz(2, 99, ctx);
+    return Node.bin('+', node, Node.bin('*', Node.num(k), Node.num(0)));
+  }
+  if(r < 0.55) return Node.bin('*', node, fracOne(ctx));           // E × (k÷k)
+  if(r < 0.8){ // (E + k) - k
+    const k = nz(1, 99, ctx);
+    return Node.bin('-', Node.bin('+', node, Node.num(k)), Node.num(k));
+  }
+  const k = nz(2, 9, ctx);                                          // (E×k) ÷ k
+  return Node.bin('/', Node.bin('*', node, Node.num(k)), Node.num(k));
+}
+
+function build(ast, level, ctx){
+  const targets = [90, 200, 450, 900, 1800];  // 各档位的目标长度
+  const maxLen = targets[level - 1];
+  ctx.budget = Math.max(4, Math.floor(maxLen / 12));  // 改写次数预算，防止失控增长
+
+  let node = ast;
+  for(let i = 0; i < 6; i++){
+    node = transformAll(node, ctx);
+    if(ctx.budget <= 0 || toStr(node).length > maxLen) break;
+  }
+  const wraps = [1, 1, 2, 2, 3][level - 1];
+  for(let w = 0; w < wraps; w++){
+    if(toStr(node).length > maxLen) break;
+    node = wrapOnce(node, ctx);
+  }
+  return toStr(node);
+}
+
+function sameVal(a, b){
+  if(Number.isNaN(a) || Number.isNaN(b)) return Number.isNaN(a) && Number.isNaN(b);
+  if(!Number.isFinite(a) || !Number.isFinite(b)) return a === b;
+  return Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+}
+
+function complexify(ast, level, rng){
+  const orig = evalNode(ast);
+  let best = null;
+  for(let i = 0; i < 24; i++){
+    const s = build(ast, level, { rng, level });
+    let v = NaN;
+    try { v = evalNode(parse(s)); } catch(e){}
+    if(sameVal(orig, v)) return { expr: s, ok: true, val: v };
+    const err = (Number.isFinite(orig) && Number.isFinite(v))
+      ? Math.abs(orig - v) / (1 + Math.abs(orig)) : Infinity;
+    if(!best || err < best.err) best = { expr: s, ok: false, err, val: v };
+  }
+  return best || { expr: toStr(ast), ok: true, val: orig };
+}
+
+/* ================= 数值展示 ================= */
+function fmtVal(v){
+  if(Number.isNaN(v)) return '非数值';
+  if(v === Infinity) return '∞';
+  if(v === -Infinity) return '-∞';
+  if(Number.isInteger(v) && Math.abs(v) < 1e15) return String(v);
+  return String(parseFloat(v.toPrecision(12)));
+}
+
+/* ================= 页面逻辑 ================= */
+if(typeof document !== 'undefined'){
+  const $ = s => document.querySelector(s);
+  const LVL_NAMES = ['轻微伪装', '适度加戏', '明显复杂', '高度混淆', '极度烧脑'];
+
+  function showError(msg){
+    const e = $('#error');
+    e.textContent = msg;
+    e.classList.remove('hidden');
+  }
+
+  function makeCard(idx, origVal, res){
+    const card = document.createElement('div');
+    card.className = 'card result';
+
+    const head = document.createElement('div');
+    head.className = 'result-head';
+    const badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.textContent = '方案 ' + idx;
+    const ok = document.createElement('span');
+    ok.className = res.ok ? 'ok' : 'warn';
+    ok.textContent = res.ok ? '✓ 验证一致' : '⚠ 存在偏差';
+    const copy = document.createElement('button');
+    copy.className = 'copy';
+    copy.textContent = '复制';
+    copy.setAttribute('data-raw', res.expr.replace(/×/g, '*').replace(/÷/g, '/'));
+    head.appendChild(badge); head.appendChild(ok); head.appendChild(copy);
+
+    const expr = document.createElement('div');
+    expr.className = 'expr';
+    expr.textContent = res.expr;
+
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    const s1 = document.createElement('span');
+    s1.innerHTML = '原式值 <b>' + fmtVal(origVal) + '</b>';
+    const s2 = document.createElement('span');
+    s2.innerHTML = '改写式值 <b>' + fmtVal(res.val) + '</b>';
+    const s3 = document.createElement('span');
+    s3.innerHTML = '长度 <b>' + res.expr.length + '</b> 字符';
+    meta.appendChild(s1); meta.appendChild(s2); meta.appendChild(s3);
+
+    card.appendChild(head); card.appendChild(expr); card.appendChild(meta);
+    return card;
+  }
+
+  function generate(){
+    const src = $('#expr').value.trim();
+    $('#error').classList.add('hidden');
+    const box = $('#results');
+    box.innerHTML = '';
+
+    if(!src){ showError('请先输入一个算式，例如：1 + 2'); return; }
+    if(src.length > 200){ showError('算式太长了（限 200 字符）'); return; }
+
+    let ast;
+    try { ast = parse(src); }
+    catch(e){ showError('解析失败：' + e.message); return; }
+
+    const origVal = evalNode(ast);
+    if(typeof origVal !== 'number'){ showError('无法计算该表达式'); return; }
+
+    const level = +$('#level').value;
+    const count = +$('#count').value;
+    const base = (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0;
+
+    for(let i = 0; i < count; i++){
+      const rng = mulberry32((base + i * 7919 + 104729) >>> 0);
+      const res = complexify(ast, level, rng);
+      box.appendChild(makeCard(i + 1, origVal, res));
+    }
+    $('#regen').classList.remove('hidden');
+  }
+
+  $('#go').addEventListener('click', generate);
+  $('#regen').addEventListener('click', generate);
+  $('#expr').addEventListener('keydown', e => { if(e.key === 'Enter') generate(); });
+  $('#level').addEventListener('input', () => {
+    const v = +$('#level').value;
+    $('#lvlNum').textContent = v;
+    $('#lvlName').textContent = LVL_NAMES[v - 1];
+  });
+  document.querySelectorAll('.chip').forEach(ch => {
+    ch.addEventListener('click', () => {
+      $('#expr').value = ch.textContent;
+      generate();
+    });
+  });
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('.copy');
+    if(!btn) return;
+    const text = btn.getAttribute('data-raw');
+    const done = () => {
+      const old = btn.textContent;
+      btn.textContent = '已复制 ✓';
+      btn.disabled = true;
+      setTimeout(() => { btn.textContent = old; btn.disabled = false; }, 1200);
+    };
+    const fallback = () => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); } catch(err){}
+      ta.remove();
+    };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done, fallback);
+    } else fallback();
+  });
+}
+</script>
+</body>
+</html>
